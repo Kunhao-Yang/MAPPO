@@ -1,128 +1,141 @@
-# MAPPO
+# MAPPO - Multi-Agent Proximal Policy Optimization
 
-## New Update！！！We support SMAC V2 now～
+基于 OpenAI 官方 [marlbenchmark/on-policy](https://github.com/marlbenchmark/on-policy) 的多智能体强化学习实现。
 
-Chao Yu*, Akash Velu*, Eugene Vinitsky, Jiaxuan Gao, Yu Wang, Alexandre Bayen, and Yi Wu. 
+引用论文: [The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games](https://arxiv.org/abs/2103.01955)
 
-This repository implements MAPPO, a multi-agent variant of PPO. The implementation in this repositorory is used in the paper "The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games" (https://arxiv.org/abs/2103.01955). This repository is heavily based on https://github.com/ikostrikov/pytorch-a2c-ppo-acktr-gail. We also make the off-policy repo public, please feel free to try that. [off-policy link](https://github.com/marlbenchmark/off-policy)
+## 支持的算法
 
-<font color="red"> All hyperparameters and training curves are reported in appendix, we would strongly suggest to double check the important factors before runing the code, such as the rollout threads, episode length, ppo epoch, mini-batches, clip term and so on. <font color='red'>Besides, we have updated the newest results on google football testbed and suggestions about the episode length and parameter-sharing in appendix, welcome to check that. </font>
+| 算法 | 说明 |
+|:---|:---|
+| **RMAPPO** | MAPPO with RNN 策略 (推荐) |
+| **MAPPO** | 标准 MAPPO (MLP) |
+| **IPPO** | 独立 PPO (每个 agent 单独训练) |
 
-<font color="red"> We have recently noticed that a lot of papers do not reproduce the mappo results correctly, probably due to the rough hyper-parameters description. We have updated training scripts for each map or scenario in /train/train_xxx_scripts/*.sh. Feel free to try that.</font>
+## 支持的环境
 
+- StarCraft Multi-Agent Challenge (SMAC / SMACv2)
+- Multi-Agent Particle Environments (MPE)
+- Hanabi
+- Google Research Football (GRF)
 
-## Environments supported:
+## 安装
 
-- [StarCraftII (SMAC)](https://github.com/oxwhirl/smac)
-- [Hanabi](https://github.com/deepmind/hanabi-learning-environment)
-- [Multiagent Particle-World Environments (MPEs)](https://github.com/openai/multiagent-particle-envs)
-- [Google Research Football (GRF)](https://github.com/google-research/football)
-- [StarCraftII (SMAC) v2](https://github.com/oxwhirl/smacv2)
+```bash
+# 创建环境 (推荐 Python 3.9)
+conda create -n mappo python=3.9 -y
+conda activate mappo
 
-## 1. Usage
-**WARNING: by default all experiments assume a shared policy by all agents i.e. there is one neural network shared by all agents**
+# 安装 PyTorch (CPU)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
-All core code is located within the onpolicy folder. The algorithms/ subfolder contains algorithm-specific code
-for MAPPO. 
-
-* The envs/ subfolder contains environment wrapper implementations for the MPEs, SMAC, and Hanabi. 
-
-* Code to perform training rollouts and policy updates are contained within the runner/ folder - there is a runner for 
-each environment. 
-
-* Executable scripts for training with default hyperparameters can be found in the scripts/ folder. The files are named
-in the following manner: train_algo_environment.sh. Within each file, the map name (in the case of SMAC and the MPEs) can be altered. 
-* Python training scripts for each environment can be found in the scripts/train/ folder. 
-
-* The config.py file contains relevant hyperparameter and env settings. Most hyperparameters are defaulted to the ones
-used in the paper; however, please refer to the appendix for a full list of hyperparameters used. 
-
-
-## 2. Installation
-
- Here we give an example installation on CUDA == 10.1. For non-GPU & other CUDA version installation, please refer to the [PyTorch website](https://pytorch.org/get-started/locally/). We remark that this repo. does not depend on a specific CUDA version, feel free to use any CUDA version suitable on your own computer.
-
-``` Bash
-# create conda environment
-conda create -n marl python==3.6.1
-conda activate marl
-pip install torch==1.5.1+cu101 torchvision==0.6.1+cu101 -f https://download.pytorch.org/whl/torch_stable.html
-```
-
-```
-# install on-policy package
-cd on-policy
+# 安装项目
+cd openai-mappo
 pip install -e .
+
+# 安装额外依赖
+pip install setproctitle
+pip install wandb tensorboardX
 ```
 
-Even though we provide requirement.txt, it may have redundancy. We recommend that the user try to install other required packages by running the code and finding which required package hasn't installed yet.
+## 快速开始 - MPE 环境
 
-### 2.1 StarCraftII [4.10](http://blzdistsc2-a.akamaihd.net/Linux/SC2.4.10.zip)
+### 训练（simple_spread - 3个agent分散覆盖地标）
 
-   
-
-``` Bash
-unzip SC2.4.10.zip
-# password is iagreetotheeula
-echo "export SC2PATH=~/StarCraftII/" >> ~/.bashrc
+```bash
+python onpolicy/scripts/train/train_mpe.py \
+  --env_name "MPE" \
+  --scenario_name "simple_spread" \
+  --algorithm_name "rmappo" \
+  --experiment_name "my_first_run" \
+  --num_agents 3 \
+  --n_rollout_threads 4 \
+  --episode_length 25 \
+  --num_env_steps 500000 \
+  --ppo_epoch 10 \
+  --use_ReLU \
+  --gain 0.01 \
+  --lr 7e-4 \
+  --critic_lr 7e-4 \
+  --use_wandb False \
+  --cuda False
 ```
 
-* download SMAC Maps, and move it to `~/StarCraftII/Maps/`.
+### 算法选择说明
 
-* To use a stableid, copy `stableid.json` from https://github.com/Blizzard/s2client-proto.git to `~/StarCraftII/`.
+| 参数值 | 含义 |
+|:---|:---|
+| `rmappo` | **共享策略 + 带 RNN** — 推荐，利用时序信息 |
+| `mappo` | 共享策略 + 不带 RNN |
+| `ippo` | 独立策略（每个 agent 各自训练） |
 
-For SMAC v2, please refer to https://github.com/oxwhirl/smacv2.git. Make sure you have the `32x32_flat.SC2Map` map file in your `SMAC_Maps` folder.
+### MPE 支持的其他场景
 
-### 2.2 Hanabi
-Environment code for Hanabi is developed from the open-source environment code, but has been slightly modified to fit the algorithms used here.  
-To install, execute the following:
-``` Bash
-pip install cffi
-cd envs/hanabi
-mkdir build & cd build
-cmake ..
-make -j
+| scenario_name | 说明 |
+|:---|:---|
+| `simple_spread` | 3个agent分散覆盖3个地标 |
+| `simple_speaker_listener` | 说话者-听者协作 |
+| `simple_reference` | 参考地标协作 |
+| `simple_tag` | 捕食者-猎物 |
+| `simple_push` | 推搡对抗 |
+| `simple_crypto` | 加解密通信 |
+| `simple_adversary` | 对抗场景 |
+| `simple_world_comm` | 世界通信场景 |
+
+## 训练参数说明
+
+| 参数 | 说明 |
+|:---|:---|
+| `--num_env_steps` | 训练总步数 |
+| `--episode_length` | 每局最大步数 |
+| `--n_rollout_threads` | 并行环境数 |
+| `--ppo_epoch` | PPO训练轮数 (默认15) |
+| `--num_mini_batch` | PPO minibatch数 (默认1) |
+| `--clip_param` | PPO clip参数 (默认0.2) |
+| `--entropy_coef` | 熵正则化系数 (默认0.01) |
+| `--lr` | Actor学习率 (默认5e-4) |
+| `--critic_lr` | Critic学习率 (默认5e-4) |
+| `--share_policy` | 是否共享策略网络 (默认True) |
+| `--use_centralized_V` | 是否使用 centralized critic (默认True) |
+| `--use_wandb` | 是否使用wandb，False则用tensorboard |
+
+## 结果存储
+
+训练日志和模型保存在：
 ```
-Here are all hanabi [models](https://drive.google.com/drive/folders/1RIcP_rG9NY9UzaWfFsIncDcjASk5h4Nx?usp=sharing).
-
-### 2.3 MPE
-
-``` Bash
-# install this package first
-pip install seaborn
-```
-
-There are 3 Cooperative scenarios in MPE:
-
-* simple_spread
-* simple_speaker_listener, which is 'Comm' scenario in paper
-* simple_reference
-
-### 2.4 GRF
-
-Please see the [football](https://github.com/google-research/football/blob/master/README.md) repository to install the football environment.
-
-## 3.Train
-Here we use train_mpe.sh as an example:
-```
-cd onpolicy/scripts
-chmod +x ./train_mpe.sh
-./train_mpe.sh
-```
-Local results are stored in subfold scripts/results. Note that we use Weights & Bias as the default visualization platform; to use Weights & Bias, please register and login to the platform first. More instructions for using Weights&Bias can be found in the official [documentation](https://docs.wandb.ai/). Adding the `--use_wandb` in command line or in the .sh file will use Tensorboard instead of Weights & Biases. 
-
-We additionally provide `./eval_hanabi_forward.sh` for evaluating the hanabi score over 100k trials. 
-
-## 4. Publication
-
-If you find this repository useful, please cite our [paper](https://arxiv.org/abs/2103.01955):
-```
-@inproceedings{
-yu2022the,
-title={The Surprising Effectiveness of {PPO} in Cooperative Multi-Agent Games},
-author={Chao Yu and Akash Velu and Eugene Vinitsky and Jiaxuan Gao and Yu Wang and Alexandre Bayen and Yi Wu},
-booktitle={Thirty-sixth Conference on Neural Information Processing Systems Datasets and Benchmarks Track},
-year={2022}
-}
+onpolicy/scripts/results/{env}/{scenario}/{algorithm}/{experiment}/
 ```
 
+## 渲染结果可视化
+
+使用 PettingZoo 配合随机策略来查看环境：
+
+```bash
+pip install "pettingzoo[mpe]==1.24.3"
+```
+
+```python
+from pettingzoo.mpe import simple_spread_v3
+import imageio
+
+env = simple_spread_v3.parallel_env(
+    N=3, local_ratio=0.5, max_cycles=50, 
+    continuous_actions=False, render_mode='rgb_array')
+
+frames = []
+observations, infos = env.reset()
+for step in range(50):
+    frames.append(env.render())
+    actions = {a: env.action_space(a).sample() for a in env.agents}
+    obs, rewards, term, trunc, infos = env.step(actions)
+    if all(term.values()) or all(trunc.values()):
+        break
+env.close()
+
+imageio.mimsave('simple_spread.gif', frames, fps=10)
+```
+
+## 参考资料
+
+- 论文: [The Surprising Effectiveness of PPO in Cooperative Multi-Agent Games](https://arxiv.org/abs/2103.01955)
+- 原始代码: [marlbenchmark/on-policy](https://github.com/marlbenchmark/on-policy)
